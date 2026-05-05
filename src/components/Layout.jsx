@@ -25,23 +25,19 @@ export default function Layout({ children }) {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', colorScheme: 'light', WebkitColorScheme: 'light' }}>
-      <header style={{
-        backgroundColor: 'var(--green)',
-        borderBottom: '3px solid var(--green-light)',
-        position: 'sticky', top: 0, zIndex: 100,
-      }}>
-        <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 60 }}>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <header style={{ backgroundColor: 'var(--green)', borderBottom: '3px solid var(--green-light)', position: 'sticky', top: 0, zIndex: 100 }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 64 }}>
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <RacketIcon />
             <div>
-              <div style={{ fontFamily: 'var(--sans)', fontWeight: 800, fontSize: 16, color: '#fff', letterSpacing: '-0.02em', lineHeight: 1 }}>PADEL CLUB</div>
+              <div style={{ fontFamily: 'var(--sans)', fontWeight: 800, fontSize: 17, color: '#fff', letterSpacing: '-0.02em', lineHeight: 1 }}>PADEL CLUB</div>
               <div style={{ fontSize: 9, color: 'var(--green-light)', letterSpacing: 3, marginTop: 2 }}>TRACKER</div>
             </div>
           </Link>
           <nav style={{ display: 'flex', gap: 4 }}>
             {nav.map(n => (
               <Link key={n.to} to={n.to} style={{
-                padding: '6px 14px', borderRadius: 6, fontSize: 11, letterSpacing: 1,
+                padding: '8px 18px', borderRadius: 6, fontSize: 11, letterSpacing: 1,
                 textTransform: 'uppercase', color: pathname === n.to ? '#fff' : 'rgba(255,255,255,0.5)',
                 background: pathname === n.to ? 'rgba(255,255,255,0.12)' : 'transparent',
                 transition: 'all 0.15s',
@@ -50,8 +46,10 @@ export default function Layout({ children }) {
           </nav>
         </div>
       </header>
-      <main style={{ maxWidth: 900, margin: '0 auto', padding: '24px 20px' }}>
-        {children}
+      <main style={{ maxWidth: 1100, margin: '0 auto', padding: '40px 32px' }}>
+        <div style={{ maxWidth: 760, margin: '0 auto' }}>
+          {children}
+        </div>
       </main>
     </div>
   )
