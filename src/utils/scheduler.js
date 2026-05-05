@@ -17,14 +17,6 @@ export function generateSchedule(players, startTime, endTime) {
 
   if (available.length < 4) return []
 
-  // Generate all possible pairs
-  const pairs = []
-  for (let i = 0; i < available.length; i++) {
-    for (let j = i + 1; j < available.length; j++) {
-      pairs.push([available[i], available[j]])
-    }
-  }
-
   // Generate game slots
   const slots = []
   let current = startMinutes
@@ -33,9 +25,18 @@ export function generateSchedule(players, startTime, endTime) {
     current += GAME_DURATION
   }
 
-  // Assign games greedily — maximize play time, minimize sitting out
+  // Pre-generate all possible team combinations for 4 players
+  // There are exactly 3 ways to split 4 players into 2 pairs:
+  // [0,1] vs [2,3] | [0,2] vs [1,3] | [0,3] vs [1,2]
+  const FOUR_PLAYER_ROTATIONS = [
+    { a: [0, 1], b: [2, 3] },
+    { a: [0, 2], b: [1, 3] },
+    { a: [0, 3], b: [1, 2] },
+  ]
+
   const games = []
   const playCount = {}
+  const pairCount = {}
   available.forEach(p => { playCount[p.id] = 0 })
 
   for (const slot of slots) {
@@ -48,23 +49,46 @@ export function generateSchedule(players, startTime, endTime) {
 
     if (slotPlayers.length < 4) continue
 
-    // Pick 4 players: prioritize those who've played least
-    const sorted = [...slotPlayers].sort((a, b) => (playCount[a.id] || 0) - (playCount[b.id] || 0))
-    const picked = sorted.slice(0, 4)
+    let bestGame = null
 
-    // Balance teams: pair 1st+4th vs 2nd+3rd (balanced by play count)
-    const teamA = [picked[0], picked[3]]
-    const teamB = [picked[1], picked[2]]
+    if (slotPlayers.length === 4) {
+      // Exactly 4 players — rotate through the 3 pairings
+      // Pick the pairing where partners have played together least
+      let bestScore = Infinity
+      for (const rotation of FOUR_PLAYER_ROTATIONS) {
+        const teamA = rotation.a.map(i => slotPlayers[i])
+        const teamB = rotation.b.map(i => slotPlayers[i])
+        const pairKeyA = [teamA[0].id, teamA[1].id].sort().join('-')
+        const pairKeyB = [teamB[0].id, teamB[1].id].sort().join('-')
+        const score = (pairCount[pairKeyA] || 0) + (pairCount[pairKeyB] || 0)
+        if (score < bestScore) {
+          bestScore = score
+          bestGame = { teamA, teamB, pairKeyA, pairKeyB }
+        }
+      }
+      // Update pair counts
+      pairCount[bestGame.pairKeyA] = (pairCount[bestGame.pairKeyA] || 0) + 1
+      pairCount[bestGame.pairKeyB] = (pairCount[bestGame.pairKeyB] || 0) + 1
+    } else {
+      // More than 4 players — pick 4 who've played least, balance teams
+      const sorted = [...slotPlayers].sort((a, b) => (playCount[a.id] || 0) - (playCount[b.id] || 0))
+      const picked = sorted.slice(0, 4)
+      const teamA = [picked[0], picked[3]]
+      const teamB = [picked[1], picked[2]]
+      bestGame = { teamA, teamB }
+    }
 
     games.push({
       time: `${minutesToTime(slot.start)}–${minutesToTime(slot.end)}`,
-      teamA: teamA.map(p => p.name),
-      teamB: teamB.map(p => p.name),
-      teamAIds: teamA.map(p => p.id),
-      teamBIds: teamB.map(p => p.id),
+      teamA: bestGame.teamA.map(p => p.name),
+      teamB: bestGame.teamB.map(p => p.name),
+      teamAIds: bestGame.teamA.map(p => p.id),
+      teamBIds: bestGame.teamB.map(p => p.id),
     })
 
-    picked.forEach(p => { playCount[p.id] = (playCount[p.id] || 0) + 1 })
+    ;[...bestGame.teamA, ...bestGame.teamB].forEach(p => {
+      playCount[p.id] = (playCount[p.id] || 0) + 1
+    })
   }
 
   return games
