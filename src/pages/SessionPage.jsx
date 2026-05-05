@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../supabase'
-import { Save, Trophy, ArrowLeft } from 'lucide-react'
+import { Save, Trophy, CheckCircle } from 'lucide-react'
 
 const PLAYER_COLORS = ['#e05c2a','#0a9e96','#c49d00','#2e9e6e','#d94f5c','#7c5cbf','#2e82c4','#e07020','#3a7fbf','#9e5a0a']
+
+function formatTime(t) {
+  if (!t) return ''
+  return t.substring(0, 5)
+}
 
 export default function SessionPage() {
   const { id } = useParams()
@@ -12,6 +17,7 @@ export default function SessionPage() {
   const [games, setGames] = useState([])
   const [players, setPlayers] = useState([])
   const [scores, setScores] = useState({})
+  const [saved, setSaved] = useState({})
   const [saving, setSaving] = useState({})
   const [tab, setTab] = useState('games')
   const [loading, setLoading] = useState(true)
@@ -24,16 +30,16 @@ export default function SessionPage() {
     if (!sess) { setLoading(false); return }
     setSession(sess)
     setGroup(sess.groups)
-
     const { data: g } = await supabase.from('games').select('*').eq('session_id', id).order('game_number')
     setGames(g || [])
-
     const initScores = {}
+    const initSaved = {}
     ;(g || []).forEach(game => {
       initScores[game.id] = { a: game.score_a ?? '', b: game.score_b ?? '' }
+      initSaved[game.id] = game.score_a != null
     })
     setScores(initScores)
-
+    setSaved(initSaved)
     const { data: p } = await supabase.from('players').select('*').eq('group_id', sess.group_id)
     setPlayers(p || [])
     setLoading(false)
@@ -42,6 +48,7 @@ export default function SessionPage() {
   function setScore(gameId, side, value) {
     const num = value === '' ? '' : Math.max(0, Math.min(9, parseInt(value) || 0))
     setScores(prev => ({ ...prev, [gameId]: { ...prev[gameId], [side]: num } }))
+    setSaved(prev => ({ ...prev, [gameId]: false }))
   }
 
   async function saveScore(gameId) {
@@ -50,6 +57,7 @@ export default function SessionPage() {
     setSaving(prev => ({ ...prev, [gameId]: true }))
     await supabase.from('games').update({ score_a: Number(s.a), score_b: Number(s.b) }).eq('id', gameId)
     setSaving(prev => ({ ...prev, [gameId]: false }))
+    setSaved(prev => ({ ...prev, [gameId]: true }))
     fetchAll()
   }
 
@@ -79,9 +87,7 @@ export default function SessionPage() {
     })
     return Object.values(stats).filter(p => p.played > 0).sort((a, b) => {
       if (b.wins !== a.wins) return b.wins - a.wins
-      const ar = a.played ? a.points / a.played : 0
-      const br = b.played ? b.points / b.played : 0
-      return br - ar
+      return (b.played ? b.points / b.played : 0) - (a.played ? a.points / a.played : 0)
     })
   }
 
@@ -99,93 +105,76 @@ export default function SessionPage() {
 
   return (
     <div className="fade-in">
-      {/* Header */}
-      <div style={{ marginBottom: 24 }}>
+      <div style={{ marginBottom: 20 }}>
         {group && <Link to={`/group/${session.group_id}`} style={{ fontSize: 11, color: 'var(--text-light)', letterSpacing: 1 }}>← {group.name?.toUpperCase()}</Link>}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 6 }}>
-          <div>
-            <h1 style={{ fontFamily: 'var(--sans)', fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em', color: 'var(--green)' }}>{session.label}</h1>
-            <p style={{ fontSize: 12, color: 'var(--text-light)', marginTop: 2 }}>
-              {session.date} · {session.court_start}–{session.court_end} · {completedGames}/{games.length} played
-            </p>
-          </div>
+        <div style={{ marginTop: 6 }}>
+          <h1 style={{ fontFamily: 'var(--sans)', fontWeight: 800, fontSize: 26, letterSpacing: '-0.03em', color: 'var(--green)' }}>{session.label}</h1>
+          <p style={{ fontSize: 12, color: 'var(--text-light)', marginTop: 2 }}>
+            {session.date} · {formatTime(session.court_start)}–{formatTime(session.court_end)} · {completedGames}/{games.length} played
+          </p>
         </div>
-        {/* Progress */}
         <div style={{ height: 4, background: 'var(--border)', borderRadius: 2, marginTop: 12 }}>
           <div style={{ height: '100%', width: `${games.length ? (completedGames / games.length) * 100 : 0}%`, background: 'linear-gradient(90deg, var(--green-light), #a8d8a8)', borderRadius: 2, transition: 'width 0.4s' }} />
         </div>
       </div>
 
-      {/* Tabs */}
       <div style={{ display: 'flex', gap: 2, marginBottom: 20, borderBottom: '2px solid var(--border)' }}>
         {[['games', 'Games'], ['leaderboard', 'Session Board']].map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)} style={{
-            padding: '10px 18px', border: 'none', background: 'transparent', cursor: 'pointer',
-            fontSize: 11, letterSpacing: 1, textTransform: 'uppercase',
-            color: tab === key ? 'var(--green)' : 'var(--text-light)',
-            borderBottom: tab === key ? '2px solid var(--green)' : '2px solid transparent',
-            marginBottom: -2, fontFamily: 'var(--mono)', transition: 'all 0.15s',
-          }}>{label}</button>
+          <button key={key} onClick={() => setTab(key)} style={{ padding: '10px 18px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: tab === key ? 'var(--green)' : 'var(--text-light)', borderBottom: tab === key ? '2px solid var(--green)' : '2px solid transparent', marginBottom: -2, fontFamily: 'var(--mono)', transition: 'all 0.15s' }}>{label}</button>
         ))}
       </div>
 
-      {/* GAMES TAB */}
       {tab === 'games' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {games.map(game => {
             const winner = getWinner(game.id)
             const s = scores[game.id] || { a: '', b: '' }
             const teamA = game.team_a_names || []
             const teamB = game.team_b_names || []
-            const isDirty = (Number(s.a) !== game.score_a || Number(s.b) !== game.score_b) && s.a !== '' && s.b !== ''
+            const isDirty = !saved[game.id] && s.a !== '' && s.b !== ''
 
             return (
-              <div key={game.id} className="card" style={{
-                overflow: 'hidden',
-                border: `1px solid ${winner ? (winner === 'draw' ? '#bbb' : 'var(--green-light)') : 'var(--border)'}`,
-                transition: 'border-color 0.3s',
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 16px', background: '#f9f9f6', borderBottom: '1px solid #eee' }}>
-                  <span style={{ fontSize: 10, color: 'var(--green)', letterSpacing: 2, fontWeight: 600 }}>GAME {game.game_number}</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-light)' }}>{game.time_slot}</span>
-                  <span style={{ fontSize: 10, fontWeight: 600, color: winner === 'draw' ? '#888' : winner ? 'var(--green-light)' : 'transparent', minWidth: 100, textAlign: 'right' }}>
-                    {winner === 'draw' ? 'DRAW' : winner ? `${(winner === 'A' ? teamA : teamB).join(' & ')} WIN` : '–'}
+              <div key={game.id} className="card" style={{ overflow: 'hidden', border: `1px solid ${winner ? (winner === 'draw' ? '#bbb' : 'var(--green-light)') : 'var(--border)'}`, transition: 'border-color 0.3s' }}>
+                {/* Game header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 16px', background: '#f9f9f6', borderBottom: '1px solid #eee' }}>
+                  <span style={{ fontSize: 11, color: 'var(--green)', letterSpacing: 2, fontWeight: 600 }}>GAME {game.game_number}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-light)' }}>{game.time_slot}</span>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: winner === 'draw' ? '#888' : winner ? 'var(--green-light)' : 'transparent' }}>
+                    {winner === 'draw' ? 'DRAW' : winner ? `${(winner === 'A' ? teamA : teamB).join(' & ')} WIN` : saved[game.id] ? '✓ SAVED' : '–'}
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', gap: 10, background: 'white' }}>
-                  {/* Team A */}
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                {/* Mobile-friendly layout: stacked */}
+                <div style={{ padding: '14px 16px', background: 'white' }}>
+                  {/* Teams row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1 }}>
                       {teamA.map(name => (
-                        <span key={name} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: getPlayerColor(name) + '18', color: getPlayerColor(name), border: `1px solid ${getPlayerColor(name)}44`, fontWeight: 600 }}>{name}</span>
+                        <span key={name} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 20, background: getPlayerColor(name) + '18', color: getPlayerColor(name), border: `1px solid ${getPlayerColor(name)}44`, fontWeight: 600 }}>{name}</span>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Score inputs */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                    <input type="number" min="0" max="9" value={s.a} onChange={e => setScore(game.id, 'a', e.target.value)}
-                      style={{ width: 46, height: 46, textAlign: 'center', background: winner === 'A' ? 'var(--green-pale)' : '#f5f5f0', border: `2px solid ${winner === 'A' ? 'var(--green-light)' : '#ddd'}`, borderRadius: 8, color: '#000', fontSize: 20, fontWeight: 700, outline: 'none', fontFamily: 'var(--mono)' }} />
-                    <span style={{ color: '#ccc', fontSize: 14 }}>–</span>
-                    <input type="number" min="0" max="9" value={s.b} onChange={e => setScore(game.id, 'b', e.target.value)}
-                      style={{ width: 46, height: 46, textAlign: 'center', background: winner === 'B' ? 'var(--green-pale)' : '#f5f5f0', border: `2px solid ${winner === 'B' ? 'var(--green-light)' : '#ddd'}`, borderRadius: 8, color: '#000', fontSize: 20, fontWeight: 700, outline: 'none', fontFamily: 'var(--mono)' }} />
-                  </div>
-
-                  {/* Team B */}
-                  <div style={{ flex: 1, textAlign: 'right' }}>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-light)', margin: '0 8px', flexShrink: 0 }}>vs</span>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
                       {teamB.map(name => (
-                        <span key={name} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: getPlayerColor(name) + '18', color: getPlayerColor(name), border: `1px solid ${getPlayerColor(name)}44`, fontWeight: 600 }}>{name}</span>
+                        <span key={name} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 20, background: getPlayerColor(name) + '18', color: getPlayerColor(name), border: `1px solid ${getPlayerColor(name)}44`, fontWeight: 600 }}>{name}</span>
                       ))}
                     </div>
                   </div>
 
-                  {/* Save button */}
-                  <button onClick={() => saveScore(game.id)} disabled={!isDirty || saving[game.id]}
-                    style={{ flexShrink: 0, width: 34, height: 34, borderRadius: 8, border: 'none', background: isDirty ? 'var(--green)' : 'var(--border)', color: isDirty ? 'white' : 'var(--text-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isDirty ? 'pointer' : 'default', transition: 'all 0.15s' }}>
-                    {saving[game.id] ? <span style={{ fontSize: 10 }}>...</span> : <Save size={13} />}
-                  </button>
+                  {/* Score row - large touch targets for mobile */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                    <input type="number" min="0" max="9" value={s.a} onChange={e => setScore(game.id, 'a', e.target.value)}
+                      inputMode="numeric" pattern="[0-9]*"
+                      style={{ width: 64, height: 64, textAlign: 'center', background: winner === 'A' ? 'var(--green-pale)' : '#f5f5f0', border: `2px solid ${winner === 'A' ? 'var(--green-light)' : '#ddd'}`, borderRadius: 12, color: '#000', fontSize: 28, fontWeight: 700, outline: 'none', fontFamily: 'var(--mono)' }} />
+                    <span style={{ color: '#ccc', fontSize: 20, fontWeight: 300 }}>–</span>
+                    <input type="number" min="0" max="9" value={s.b} onChange={e => setScore(game.id, 'b', e.target.value)}
+                      inputMode="numeric" pattern="[0-9]*"
+                      style={{ width: 64, height: 64, textAlign: 'center', background: winner === 'B' ? 'var(--green-pale)' : '#f5f5f0', border: `2px solid ${winner === 'B' ? 'var(--green-light)' : '#ddd'}`, borderRadius: 12, color: '#000', fontSize: 28, fontWeight: 700, outline: 'none', fontFamily: 'var(--mono)' }} />
+                    <button onClick={() => saveScore(game.id)} disabled={!isDirty || saving[game.id]}
+                      style={{ width: 64, height: 64, borderRadius: 12, border: 'none', background: saved[game.id] ? 'var(--green-pale)' : isDirty ? 'var(--green)' : 'var(--border)', color: saved[game.id] ? 'var(--green)' : isDirty ? 'white' : 'var(--text-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: isDirty ? 'pointer' : 'default', transition: 'all 0.15s', flexShrink: 0 }}>
+                      {saving[game.id] ? <span style={{ fontSize: 11 }}>...</span> : saved[game.id] ? <CheckCircle size={22} /> : <Save size={20} />}
+                    </button>
+                  </div>
                 </div>
               </div>
             )
@@ -193,20 +182,13 @@ export default function SessionPage() {
         </div>
       )}
 
-      {/* LEADERBOARD TAB */}
       {tab === 'leaderboard' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 10, color: '#000', letterSpacing: 2, textAlign: 'center', marginBottom: 12, fontWeight: 600 }}>
-            SESSION STANDINGS · RANKED BY WINS → POINTS RATIO
-          </div>
+          <div style={{ fontSize: 10, color: '#000', letterSpacing: 2, textAlign: 'center', marginBottom: 12, fontWeight: 600 }}>SESSION STANDINGS · RANKED BY WINS → POINTS RATIO</div>
           {leaderboard.length === 0 ? (
             <div className="card" style={{ padding: 48, textAlign: 'center', color: 'var(--text-light)', fontSize: 13 }}>Enter scores to see standings</div>
           ) : leaderboard.map((p, i) => (
-            <div key={p.id} className="card" style={{
-              padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14,
-              background: i === 0 ? 'linear-gradient(135deg, #f0faf5, #e6f5ee)' : 'white',
-              border: i === 0 ? '1px solid #4caf7d55' : '1px solid var(--border)',
-            }}>
+            <div key={p.id} className="card" style={{ padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 14, background: i === 0 ? 'linear-gradient(135deg, #f0faf5, #e6f5ee)' : 'white', border: i === 0 ? '1px solid #4caf7d55' : '1px solid var(--border)' }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#f0f0ec', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: i < 3 ? 16 : 12, flexShrink: 0 }}>{getMedal(i)}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontFamily: 'var(--sans)', fontWeight: 700, fontSize: 15, color: getPlayerColor(p.name) }}>{p.name}</div>
